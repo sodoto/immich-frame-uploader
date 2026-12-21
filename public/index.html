@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FAF6F0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Notre Cadre Photo</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="/icon.svg" alt="" class="brand-icon" width="38" height="38" />
+        <div class="brand-text">
+          <h1 id="app-title">Notre Cadre Photo</h1>
+          <p class="brand-subtitle" id="app-subtitle">Ajoutez des photos et choisissez l'album du cadre</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="demo-badge" class="pill pill-demo hidden">Mode Démo</span>
+        <button id="settings-btn" class="icon-btn" type="button" aria-label="Filtre et paramètres" title="Filtre et paramètres">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" y1="21" x2="4" y2="14"></line>
+            <line x1="4" y1="10" x2="4" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12" y2="3"></line>
+            <line x1="20" y1="21" x2="20" y2="16"></line>
+            <line x1="20" y1="12" x2="20" y2="3"></line>
+            <line x1="1" y1="14" x2="7" y2="14"></line>
+            <line x1="9" y1="8" x2="15" y2="8"></line>
+            <line x1="17" y1="16" x2="23" y2="16"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- PIN Gate (shown only when APP_PIN is configured and not unlocked) -->
+    <section id="pin-view" class="pin-view hidden" aria-label="Entrer le code PIN">
+      <div class="card pin-card">
+        <div class="pin-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+        <h2>Code PIN familial</h2>
+        <p class="muted">Entrez le code PIN une seule fois pour déverrouiller l'application sur cet appareil.</p>
+        <form id="pin-form" class="pin-form">
+          <input
+            id="pin-input"
+            type="password"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            placeholder="••••"
+            class="pin-input"
+            aria-label="Code PIN"
+            required
+          />
+          <p id="pin-error" class="error-text hidden" role="alert"></p>
+          <button id="pin-submit" type="submit" class="btn btn-primary btn-lg btn-full">Déverrouiller</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Main App -->
+    <main id="main-view" class="main-content hidden">
+      <!-- Primary 2-Tab Navigation -->
+      <nav class="nav-tabs" role="tablist" aria-label="Navigation principale">
+        <button id="tab-upload-btn" type="button" class="nav-tab active" role="tab" aria-selected="true" aria-controls="panel-upload">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          Ajouter des photos
+        </button>
+        <button id="tab-kiosk-btn" type="button" class="nav-tab" role="tab" aria-selected="false" aria-controls="panel-kiosk">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
+          Sur le cadre
+          <span id="kiosk-tab-badge" class="tab-badge hidden">0</span>
+        </button>
+      </nav>
+
+      <!-- Global Banner / Connection Alert -->
+      <div id="alert-banner" class="alert-banner hidden" role="alert">
+        <span id="alert-message"></span>
+        <button id="alert-retry" type="button" class="btn-link">Réessayer</button>
+      </div>
+
+      <!-- TAB 1: UPLOAD PHOTOS -->
+      <div id="panel-upload" role="tabpanel" aria-labelledby="tab-upload-btn">
+        <!-- STEP 1: Album Selection -->
+        <section class="step-section" id="step-album">
+          <div class="step-header">
+            <div class="step-title-group">
+              <span class="step-badge">1</span>
+              <div>
+                <h2>Choisir un album</h2>
+                <p class="step-hint">Sélectionnez un album existant ou créez-en un nouveau</p>
+              </div>
+            </div>
+            <button id="toggle-new-album-btn" type="button" class="btn btn-secondary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              Nouvel album
+            </button>
+          </div>
+
+          <!-- Inline New Album Form -->
+          <form id="new-album-form" class="card new-album-card hidden">
+            <div class="new-album-header">
+              <h3>Créer un nouvel album</h3>
+              <button id="cancel-new-album-btn" type="button" class="icon-btn-sm" aria-label="Fermer">×</button>
+            </div>
+            <div class="field-row">
+              <input
+                id="new-album-name"
+                type="text"
+                maxlength="120"
+                placeholder="ex. Vacances, Fleurs de printemps..."
+                autocomplete="off"
+                required
+              />
+              <button id="create-album-submit" type="submit" class="btn btn-primary">Créer</button>
+            </div>
+            <p id="new-album-hint" class="field-hint hidden"></p>
+            <p id="new-album-error" class="error-text hidden" role="alert"></p>
+          </form>
+
+          <!-- Filter & Search Controls -->
+          <div id="album-toolbar" class="album-toolbar hidden">
+            <div id="filter-pills" class="filter-pills hidden" role="group" aria-label="Filtre d'albums">
+              <button id="pill-filtered" type="button" class="filter-pill active"></button>
+              <button id="pill-all" type="button" class="filter-pill">Tous les albums</button>
+            </div>
+            <div id="search-wrap" class="search-wrap hidden">
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input id="album-search" type="search" placeholder="Rechercher un album..." aria-label="Rechercher un album" />
+            </div>
+          </div>
+
+          <!-- Album Grid -->
+          <div id="albums-loading" class="albums-grid" aria-busy="true">
+            <div class="album-skeleton"></div>
+            <div class="album-skeleton"></div>
+            <div class="album-skeleton"></div>
+            <div class="album-skeleton"></div>
+          </div>
+
+          <div id="albums-grid" class="albums-grid hidden" role="radiogroup" aria-label="Albums disponibles"></div>
+
+          <div id="albums-empty" class="card empty-state hidden">
+            <p id="albums-empty-text">Aucun album correspondant.</p>
+            <div class="empty-actions">
+              <button id="empty-show-all-btn" type="button" class="btn btn-secondary hidden">Afficher tous les albums</button>
+              <button id="empty-new-album-btn" type="button" class="btn btn-primary">+ Créer un nouvel album</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- STEP 2: Add Photos -->
+        <section class="step-section" id="step-photos">
+          <div class="step-header">
+            <div class="step-title-group">
+              <span class="step-badge">2</span>
+              <div>
+                <h2>Ajouter vos photos</h2>
+                <p class="step-hint" id="selected-album-hint">Choisissez un album ci-dessus ou sélectionnez vos photos dès maintenant</p>
+              </div>
+            </div>
+            <button id="clear-photos-btn" type="button" class="btn-link hidden">Tout effacer</button>
+          </div>
+
+          <!-- Hidden file input -->
+          <input id="photo-input" type="file" multiple accept="image/*,.heic,.heif" class="sr-only" />
+
+          <!-- Dropzone / Tap-to-pick Area -->
+          <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Appuyez pour choisir des photos">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+            </div>
+            <p class="dropzone-title">Appuyez pour choisir des photos</p>
+            <p class="dropzone-sub" id="dropzone-sub">Sélectionnez une ou plusieurs photos sur votre téléphone, ou glissez-déposez ici</p>
+          </div>
+
+          <!-- Upload Progress Bar (visible during upload) -->
+          <div id="upload-progress-card" class="card progress-card hidden">
+            <div class="progress-top">
+              <span id="progress-label">Envoi des photos...</span>
+              <span id="progress-count">0 / 0</span>
+            </div>
+            <div class="progress-track">
+              <div id="progress-bar" class="progress-bar" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Selected Photos Preview Grid -->
+          <div id="preview-section" class="preview-section hidden">
+            <div id="preview-grid" class="preview-grid"></div>
+          </div>
+        </section>
+
+        <!-- Completion Celebration Card -->
+        <section id="done-view" class="card done-card hidden" aria-live="polite">
+          <div class="done-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </div>
+          <h2 id="done-title">Photos ajoutées !</h2>
+          <p id="done-summary" class="done-summary"></p>
+          <p id="done-extra" class="done-extra hidden"></p>
+          <div class="done-actions">
+            <button id="done-show-on-kiosk-btn" type="button" class="btn btn-success btn-lg hidden">Afficher cet album sur le cadre</button>
+            <button id="done-more-same-btn" type="button" class="btn btn-primary btn-lg">Ajouter d'autres photos ici</button>
+            <button id="done-other-album-btn" type="button" class="btn btn-secondary btn-lg">Choisir un autre album</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 2: IMMICH KIOSK ACTIVE ALBUM SELECTOR -->
+      <div id="panel-kiosk" class="hidden" role="tabpanel" aria-labelledby="tab-kiosk-btn">
+        <!-- Current Active Status Banner -->
+        <section id="kiosk-status-card" class="card kiosk-status-card">
+          <div class="kiosk-status-top">
+            <div class="kiosk-live-label">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span>Affiché sur Immich Kiosk</span>
+            </div>
+            <a id="kiosk-open-link" href="#" target="_blank" rel="noopener" class="btn btn-secondary btn-sm hidden">
+              Ouvrir le cadre ↗
+            </a>
+          </div>
+          <div id="kiosk-active-chips" class="kiosk-chips"></div>
+          <p id="kiosk-watch-note" class="kiosk-note hidden"></p>
+        </section>
+
+        <!-- Unconfigured Helper (shown only if KIOSK_CONFIG_PATH is not set in production) -->
+        <section id="kiosk-unconfigured" class="card empty-state hidden">
+          <h3>Immich Kiosk n'est pas encore relié</h3>
+          <p>Montez le fichier <code>config.yaml</code> d'Immich Kiosk dans Docker et définissez <code>KIOSK_CONFIG_PATH=/kiosk/config.yaml</code> dans votre fichier <code>.env</code> pour changer l'album affiché en un clic.</p>
+        </section>
+
+        <!-- Kiosk Album Selector -->
+        <section id="kiosk-picker-section" class="step-section">
+          <div class="step-header">
+            <div>
+              <h2>Choisir les albums du cadre</h2>
+              <p class="step-hint">Appuyez sur un ou plusieurs albums à afficher sur Immich Kiosk</p>
+            </div>
+            <button id="kiosk-clear-btn" type="button" class="btn-link hidden">Tout désélectionner</button>
+          </div>
+
+          <!-- Display Order Selector -->
+          <div class="kiosk-controls-row">
+            <div class="order-group">
+              <span class="order-label">Ordre :</span>
+              <div class="filter-pills" role="group" aria-label="Ordre d'affichage des photos">
+                <button type="button" class="filter-pill order-pill active" data-order="random">Aléatoire</button>
+                <button type="button" class="filter-pill order-pill" data-order="newest">Plus récentes</button>
+                <button type="button" class="filter-pill order-pill" data-order="oldest">Plus anciennes</button>
+              </div>
+            </div>
+            <div id="kiosk-filter-pills" class="filter-pills hidden" role="group" aria-label="Filtre d'albums">
+              <button id="kiosk-pill-filtered" type="button" class="filter-pill active"></button>
+              <button id="kiosk-pill-all" type="button" class="filter-pill">Tous les albums</button>
+            </div>
+          </div>
+
+          <div id="kiosk-albums-grid" class="albums-grid" role="group" aria-label="Albums pour Immich Kiosk"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Sticky Bottom Bar (Upload) -->
+    <div id="sticky-bar" class="sticky-bar hidden">
+      <div class="sticky-bar-inner">
+        <div class="sticky-meta">
+          <strong id="sticky-count">0 photo</strong>
+          <span id="sticky-target" class="sticky-target">Choisissez un album ci-dessus</span>
+        </div>
+        <button id="upload-btn" type="button" class="btn btn-primary btn-lg sticky-cta" disabled>
+          Envoyer les photos
+        </button>
+      </div>
+    </div>
+
+    <!-- Sticky Bottom Bar (Kiosk Save) -->
+    <div id="kiosk-sticky-bar" class="sticky-bar hidden">
+      <div class="sticky-bar-inner">
+        <div class="sticky-meta">
+          <strong id="kiosk-sticky-count">0 album sélectionné</strong>
+          <span id="kiosk-sticky-sub" class="sticky-target">Modifications non enregistrées</span>
+        </div>
+        <button id="kiosk-save-btn" type="button" class="btn btn-success btn-lg sticky-cta">
+          Appliquer sur le cadre
+        </button>
+      </div>
+    </div>
+
+    <!-- Settings / Filter Modal -->
+    <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="card modal-card">
+        <div class="modal-header">
+          <h3 id="settings-title">Filtre d'albums et paramètres</h3>
+          <button id="close-settings-btn" type="button" class="icon-btn-sm" aria-label="Fermer">×</button>
+        </div>
+        <div class="modal-body">
+          <div id="filter-settings-group" class="setting-block">
+            <label for="custom-filter-input" class="setting-label">Filtre sur le nom des albums (optionnel)</label>
+            <p class="setting-help">Affiche uniquement les albums contenant ce texte (par exemple : <code>Cadre</code>). Laissez vide pour afficher tous les albums Immich.</p>
+            <input id="custom-filter-input" type="text" placeholder="ex. Cadre" />
+            <div class="modal-row-actions">
+              <button id="save-filter-btn" type="button" class="btn btn-primary">Appliquer</button>
+              <button id="reset-filter-btn" type="button" class="btn btn-secondary">Réinitialiser</button>
+            </div>
+          </div>
+
+          <div id="locked-filter-note" class="setting-block hidden">
+            <p class="setting-help">Le filtre d'albums est géré par la configuration du serveur.</p>
+          </div>
+
+          <div id="logout-block" class="setting-block divider-top hidden">
+            <button id="logout-btn" type="button" class="btn btn-secondary btn-full">Verrouiller l'application (demander le PIN)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

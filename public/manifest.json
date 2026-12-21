@@ -1,0 +1,17 @@
+{
+  "name": "Notre Cadre Photo",
+  "short_name": "Cadre Photo",
+  "description": "Ajoutez facilement des photos aux albums Immich de votre cadre photo",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF6F0",
+  "theme_color": "#FAF6F0",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

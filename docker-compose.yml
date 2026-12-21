@@ -1,0 +1,32 @@
+services:
+  immich-frame-uploader:
+    image: ghcr.io/sodoto/immich-frame-uploader:latest
+    # Pour construire localement à la place de GHCR, commentez "image:" et décommentez :
+    # build: .
+    container_name: immich-frame-uploader
+    restart: unless-stopped
+    ports:
+      - "3040:3000"
+    env_file:
+      - .env
+    # Pour choisir l'album affiché sur Immich Kiosk depuis l'interface :
+    # 1. Décommentez "volumes" ci-dessous avec le chemin vers votre config.yaml d'Immich Kiosk
+    # 2. Dans .env, définissez KIOSK_CONFIG_PATH=/kiosk/config.yaml
+    # 3. Dans le config.yaml d'Immich Kiosk, activez :
+    #      kiosk:
+    #        watch_config: true
+    # volumes:
+    #   - /chemin/vers/immich-kiosk/config.yaml:/kiosk/config.yaml
+    #
+    # Si le fichier config.yaml appartient à un autre utilisateur (ex. root / 1000:1000),
+    # ajustez "user:" si besoin :
+    # user: "1000:1000"
+    #
+    # Si Immich tourne dans le même réseau Docker, décommentez ci-dessous
+    # et mettez IMMICH_URL=http://immich_server:2283 dans .env :
+    # networks:
+    #   - immich_default
+
+# networks:
+#   immich_default:
+#     external: true
