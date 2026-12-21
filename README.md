@@ -23,6 +23,7 @@ A warm, mobile-first web app designed to make adding photos to an Immich-powered
    - `album.read`
    - `album.create`
    - `album.update` *(rename albums & change cover photo)*
+   - `album.delete` *(delete an album — photos remain safe in Immich)*
    - `albumAsset.create`
    - `albumAsset.delete` *(remove/move photos or replace edited photos in an album)*
    - `asset.read` *(list photos inside an album on Immich v3+)*

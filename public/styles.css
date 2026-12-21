@@ -427,6 +427,19 @@ body {
   color: var(--text);
 }
 
+.icon-btn-danger:hover {
+  background: var(--danger-soft);
+  border-color: rgba(192, 57, 43, 0.35);
+  color: var(--danger);
+}
+
+.detail-header-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .icon-btn-sm {
   display: inline-flex;
   align-items: center;

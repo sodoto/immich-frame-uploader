@@ -368,6 +368,25 @@ export function createImmichClient(config) {
       return normalizeAlbum(updated);
     },
 
+    async deleteAlbum(albumId) {
+      const res = await apiFetch(`/api/albums/${encodeURIComponent(albumId)}`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' },
+      });
+
+      if (!res.ok) {
+        const detail = await parseErrorBody(res);
+        throw makeError(
+          res.status === 403
+            ? `Clé API Immich sans permission de suppression d’album (${detail}). Ajoutez « album.delete » à votre clé API.`
+            : `Impossible de supprimer l’album : ${detail}`,
+          res.status
+        );
+      }
+
+      return { ok: true };
+    },
+
     async uploadAsset(fileInfo) {
       let form = await buildUploadForm({ ...fileInfo, legacy: false });
       let res = await apiFetch('/api/assets', {
@@ -687,6 +706,13 @@ function createDemoClient() {
       }
       album.updatedAt = new Date().toISOString();
       return serializeAlbum(album, true);
+    },
+
+    async deleteAlbum(albumId) {
+      const idx = albums.findIndex((a) => a.id === albumId);
+      if (idx === -1) throw makeError('Album introuvable.', 404);
+      albums.splice(idx, 1);
+      return { ok: true };
     },
 
     async uploadAsset({ filePath, originalName, mimeType, fileCreatedAt }) {

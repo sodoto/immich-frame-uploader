@@ -347,6 +347,16 @@ test('album photo browsing, rename, cover update, move/remove, and edited photo 
     const previewRes = await fetch(`${srv.baseUrl}/api/thumbnail/${editJson.assetId}?size=preview`);
     assert.equal(previewRes.status, 200);
     assert.match(previewRes.headers.get('content-type') || '', /image\//);
+
+    // 6. Delete album removes it from albums AND cleans it out of Immich Kiosk state
+    const delRes = await fetch(`${srv.baseUrl}/api/albums/${salonId}`, { method: 'DELETE' });
+    assert.equal(delRes.status, 200);
+    const delJson = await delRes.json();
+    assert.equal(delJson.ok, true);
+    assert.equal(delJson.kioskUpdated, true);
+
+    const kioskAfterDel = await (await fetch(`${srv.baseUrl}/api/kiosk`)).json();
+    assert.ok(!kioskAfterDel.albumIds.includes(salonId));
   } finally {
     await srv.close();
   }

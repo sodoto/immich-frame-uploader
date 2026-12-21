@@ -269,6 +269,35 @@ export function createApp(customConfig = loadConfig()) {
     }
   });
 
+  // Delete an album (only removes the album; photos remain safely in Immich)
+  app.delete('/api/albums/:albumId', requireAuth, async (req, res, next) => {
+    try {
+      const { albumId } = req.params;
+      if (!UUID_REGEX.test(albumId)) {
+        return res.status(400).json({ error: 'Identifiant d’album invalide.' });
+      }
+
+      await immich.deleteAlbum(albumId);
+
+      // Clean up the deleted album from Immich Kiosk config if it was active
+      let kioskUpdated = false;
+      try {
+        const kioskState = await kiosk.getState();
+        if (kioskState.configured && kioskState.albumIds.includes(albumId)) {
+          const remaining = kioskState.albumIds.filter((id) => id !== albumId);
+          await kiosk.updateState({ albumIds: remaining, albumOrder: kioskState.albumOrder });
+          kioskUpdated = true;
+        }
+      } catch {
+        // Non-fatal if Kiosk config isn't writable/configured
+      }
+
+      res.json({ ok: true, id: albumId, kioskUpdated });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Add existing Immich assets to an album (for copy/move between albums)
   app.put('/api/albums/:albumId/assets', requireAuth, async (req, res, next) => {
     try {

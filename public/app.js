@@ -117,6 +117,7 @@ const els = {
   detailAlbumName: document.getElementById('detail-album-name'),
   detailAlbumMeta: document.getElementById('detail-album-meta'),
   detailRenameBtn: document.getElementById('detail-rename-btn'),
+  detailDeleteBtn: document.getElementById('detail-delete-btn'),
   renameAlbumForm: document.getElementById('rename-album-form'),
   renameAlbumInput: document.getElementById('rename-album-input'),
   renameAlbumCancel: document.getElementById('rename-album-cancel'),
@@ -1540,6 +1541,46 @@ els.detailRenameBtn.addEventListener('click', () => {
   if (!els.renameAlbumForm.classList.contains('hidden')) {
     els.renameAlbumInput.focus();
     els.renameAlbumInput.select();
+  }
+});
+
+els.detailDeleteBtn.addEventListener('click', async () => {
+  const album = state.browse.album;
+  if (!album) return;
+
+  const confirmed = confirm(
+    `Supprimer l’album « ${album.albumName} » ?\n\nLes photos ne seront PAS supprimées d’Immich — seul cet album sera retiré.`
+  );
+  if (!confirmed) return;
+
+  els.detailDeleteBtn.disabled = true;
+  try {
+    await apiJson(`/api/albums/${encodeURIComponent(album.id)}`, {
+      method: 'DELETE',
+    });
+
+    const deletedName = album.albumName;
+    if (state.selectedAlbumId === album.id) state.selectedAlbumId = null;
+    if (state.lastAlbumId === album.id) {
+      state.lastAlbumId = null;
+      localStorage.removeItem(STORAGE_LAST_ALBUM);
+    }
+
+    state.browse.album = null;
+    state.browse.selectMode = false;
+    state.browse.selectedAssetIds.clear();
+    els.browseDetailView.classList.add('hidden');
+    els.browseListView.classList.remove('hidden');
+    updateBulkBar();
+
+    await Promise.all([loadAlbums(), loadKioskState()]);
+    showToast(`Album « ${deletedName} » supprimé`);
+  } catch (err) {
+    if (err.message !== 'PIN_REQUIRED') {
+      showAlert(err.message || 'Impossible de supprimer l’album.');
+    }
+  } finally {
+    els.detailDeleteBtn.disabled = false;
   }
 });
 
