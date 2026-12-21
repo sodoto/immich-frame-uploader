@@ -1,11 +1,13 @@
+import { createPhotoEditor } from './photo-editor.js';
+
 const STORAGE_LAST_ALBUM = 'framedrop_last_album_id';
 const STORAGE_CUSTOM_FILTER = 'framedrop_custom_filter';
 
 const state = {
   config: null,
-  activeTab: 'upload', // 'upload' | 'kiosk'
+  activeTab: 'upload', // 'upload' | 'albums' | 'kiosk'
   albums: [],
-  albumIndex: new Map(), // id -> album (keeps names even across filters)
+  albumIndex: new Map(),
   totalAlbumCount: 0,
   selectedAlbumId: null,
   lastUploadedAlbumId: null,
@@ -13,8 +15,16 @@ const state = {
   showAllAlbums: false,
   customFilter: localStorage.getItem(STORAGE_CUSTOM_FILTER),
   searchQuery: '',
-  photos: [], // { id, file, previewUrl, status: 'ready'|'uploading'|'done'|'duplicate'|'error', error?: string }
+  photos: [],
   isUploading: false,
+  browse: {
+    album: null, // full album object with assets[]
+    selectMode: false,
+    selectedAssetIds: new Set(),
+    lightboxIndex: -1,
+    moveAssetIds: [],
+    moveTargetAlbumId: null,
+  },
   kiosk: {
     loaded: false,
     enabled: false,
@@ -41,9 +51,11 @@ const els = {
   pinSubmit: document.getElementById('pin-submit'),
   mainView: document.getElementById('main-view'),
   tabUploadBtn: document.getElementById('tab-upload-btn'),
+  tabAlbumsBtn: document.getElementById('tab-albums-btn'),
   tabKioskBtn: document.getElementById('tab-kiosk-btn'),
   kioskTabBadge: document.getElementById('kiosk-tab-badge'),
   panelUpload: document.getElementById('panel-upload'),
+  panelAlbums: document.getElementById('panel-albums'),
   panelKiosk: document.getElementById('panel-kiosk'),
   alertBanner: document.getElementById('alert-banner'),
   alertMessage: document.getElementById('alert-message'),
@@ -85,12 +97,56 @@ const els = {
   doneSummary: document.getElementById('done-summary'),
   doneExtra: document.getElementById('done-extra'),
   doneShowOnKioskBtn: document.getElementById('done-show-on-kiosk-btn'),
+  doneViewAlbumBtn: document.getElementById('done-view-album-btn'),
   doneMoreSameBtn: document.getElementById('done-more-same-btn'),
   doneOtherAlbumBtn: document.getElementById('done-other-album-btn'),
   stickyBar: document.getElementById('sticky-bar'),
   stickyCount: document.getElementById('sticky-count'),
   stickyTarget: document.getElementById('sticky-target'),
   uploadBtn: document.getElementById('upload-btn'),
+  // Browse / Albums tab
+  browseListView: document.getElementById('browse-list-view'),
+  browseDetailView: document.getElementById('browse-detail-view'),
+  browseFilterPills: document.getElementById('browse-filter-pills'),
+  browsePillFiltered: document.getElementById('browse-pill-filtered'),
+  browsePillAll: document.getElementById('browse-pill-all'),
+  browseAlbumsGrid: document.getElementById('browse-albums-grid'),
+  detailBackBtn: document.getElementById('detail-back-btn'),
+  detailSelectBtn: document.getElementById('detail-select-btn'),
+  detailAddPhotosBtn: document.getElementById('detail-add-photos-btn'),
+  detailAlbumName: document.getElementById('detail-album-name'),
+  detailAlbumMeta: document.getElementById('detail-album-meta'),
+  detailRenameBtn: document.getElementById('detail-rename-btn'),
+  renameAlbumForm: document.getElementById('rename-album-form'),
+  renameAlbumInput: document.getElementById('rename-album-input'),
+  renameAlbumCancel: document.getElementById('rename-album-cancel'),
+  detailLoading: document.getElementById('detail-loading'),
+  detailPhotosGrid: document.getElementById('detail-photos-grid'),
+  detailEmpty: document.getElementById('detail-empty'),
+  detailEmptyAddBtn: document.getElementById('detail-empty-add-btn'),
+  bulkStickyBar: document.getElementById('bulk-sticky-bar'),
+  bulkCount: document.getElementById('bulk-count'),
+  bulkMoveBtn: document.getElementById('bulk-move-btn'),
+  bulkRemoveBtn: document.getElementById('bulk-remove-btn'),
+  // Lightbox
+  lightboxModal: document.getElementById('lightbox-modal'),
+  lightboxFilename: document.getElementById('lightbox-filename'),
+  lightboxCounter: document.getElementById('lightbox-counter'),
+  lightboxCloseBtn: document.getElementById('lightbox-close-btn'),
+  lightboxPrevBtn: document.getElementById('lightbox-prev-btn'),
+  lightboxNextBtn: document.getElementById('lightbox-next-btn'),
+  lightboxImg: document.getElementById('lightbox-img'),
+  lightboxEditBtn: document.getElementById('lightbox-edit-btn'),
+  lightboxCoverBtn: document.getElementById('lightbox-cover-btn'),
+  lightboxMoveBtn: document.getElementById('lightbox-move-btn'),
+  lightboxRemoveBtn: document.getElementById('lightbox-remove-btn'),
+  // Move/Copy modal
+  moveModal: document.getElementById('move-modal'),
+  closeMoveBtn: document.getElementById('close-move-btn'),
+  moveModalDesc: document.getElementById('move-modal-desc'),
+  moveAlbumList: document.getElementById('move-album-list'),
+  moveRemoveSourceCheck: document.getElementById('move-remove-source-check'),
+  confirmMoveBtn: document.getElementById('confirm-move-btn'),
   // Kiosk UI
   kioskStatusCard: document.getElementById('kiosk-status-card'),
   kioskOpenLink: document.getElementById('kiosk-open-link'),
@@ -120,6 +176,27 @@ const els = {
   logoutBtn: document.getElementById('logout-btn'),
   toast: document.getElementById('toast'),
 };
+
+const photoEditor = createPhotoEditor({
+  async onSave({ blob, filename, albumId, originalAsset, replaceInAlbum }) {
+    const form = new FormData();
+    form.append('albumId', albumId);
+    form.append('lastModified', String(Date.now()));
+    if (replaceInAlbum && originalAsset?.id) {
+      form.append('replaceAssetId', originalAsset.id);
+    }
+    form.append('photo', blob, filename);
+
+    await apiJson('/api/upload', { method: 'POST', body: form });
+    closeLightbox();
+    await Promise.all([loadAlbums(), openAlbumDetail(albumId)]);
+    showToast(
+      replaceInAlbum
+        ? 'Photo modifiée et remplacée dans l’album !'
+        : 'Copie modifiée ajoutée à l’album !'
+    );
+  },
+});
 
 let toastTimer = null;
 function showToast(message) {
@@ -175,6 +252,7 @@ async function apiJson(url, options = {}) {
 function showPinGate() {
   els.mainView.classList.add('hidden');
   els.stickyBar.classList.add('hidden');
+  els.bulkStickyBar.classList.add('hidden');
   els.kioskStickyBar.classList.add('hidden');
   els.pinView.classList.remove('hidden');
   els.pinInput.value = '';
@@ -189,17 +267,22 @@ function showMainApp() {
 
 function setActiveTab(tab) {
   state.activeTab = tab;
-  const isUpload = tab === 'upload';
 
-  els.tabUploadBtn.classList.toggle('active', isUpload);
-  els.tabUploadBtn.setAttribute('aria-selected', String(isUpload));
-  els.tabKioskBtn.classList.toggle('active', !isUpload);
-  els.tabKioskBtn.setAttribute('aria-selected', String(!isUpload));
+  const tabs = [
+    ['upload', els.tabUploadBtn, els.panelUpload],
+    ['albums', els.tabAlbumsBtn, els.panelAlbums],
+    ['kiosk', els.tabKioskBtn, els.panelKiosk],
+  ];
 
-  els.panelUpload.classList.toggle('hidden', !isUpload);
-  els.panelKiosk.classList.toggle('hidden', isUpload);
+  for (const [key, btn, panel] of tabs) {
+    const active = key === tab;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+    panel.classList.toggle('hidden', !active);
+  }
 
   updateSelectionUI();
+  updateBulkBar();
   renderKioskUI();
 }
 
@@ -211,9 +294,7 @@ async function init() {
     document.title = config.appTitle;
     els.appTitle.textContent = config.appTitle;
 
-    if (config.demoMode) {
-      els.demoBadge.classList.remove('hidden');
-    }
+    if (config.demoMode) els.demoBadge.classList.remove('hidden');
 
     if (config.allowVideos) {
       els.photoInput.setAttribute('accept', 'image/*,video/*,.heic,.heif');
@@ -225,9 +306,7 @@ async function init() {
       els.newAlbumHint.classList.remove('hidden');
     }
 
-    if (config.pinRequired) {
-      els.logoutBlock.classList.remove('hidden');
-    }
+    if (config.pinRequired) els.logoutBlock.classList.remove('hidden');
 
     if (config.lockAlbumFilter) {
       els.filterSettingsGroup.classList.add('hidden');
@@ -262,7 +341,6 @@ async function loadKioskState() {
     state.kiosk.watchConfig = Boolean(data.watchConfig);
     state.kiosk.kioskUrl = data.kioskUrl || '';
 
-    // If any active Kiosk album isn't in our visible list, fetch full album names once (when unlocked)
     const missingNames = state.kiosk.savedAlbumIds.some(
       (id) => !state.albumIndex.has(id) && !['all', 'owned', 'shared', 'favorites', 'favourites'].includes(id.toLowerCase())
     );
@@ -276,6 +354,7 @@ async function loadKioskState() {
     }
 
     renderAlbums();
+    renderBrowseAlbumList();
     renderKioskUI();
   } catch (err) {
     if (err.message !== 'PIN_REQUIRED') {
@@ -321,6 +400,7 @@ async function loadAlbums() {
 
     renderToolbar();
     renderAlbums();
+    renderBrowseAlbumList();
     renderKioskUI();
     updateSelectionUI();
   } catch (err) {
@@ -340,17 +420,20 @@ function renderToolbar() {
   els.albumToolbar.classList.toggle('hidden', !showFilterPills && !showSearch);
   els.filterPills.classList.toggle('hidden', !showFilterPills);
   els.searchWrap.classList.toggle('hidden', !showSearch);
+  els.browseFilterPills.classList.toggle('hidden', !showFilterPills);
   els.kioskFilterPills.classList.toggle('hidden', !showFilterPills);
 
   if (showFilterPills) {
     const label = `Albums « ${filter} »`;
-    els.pillFiltered.textContent = label;
-    els.pillFiltered.classList.toggle('active', !state.showAllAlbums);
-    els.pillAll.classList.toggle('active', state.showAllAlbums);
-
-    els.kioskPillFiltered.textContent = label;
-    els.kioskPillFiltered.classList.toggle('active', !state.showAllAlbums);
-    els.kioskPillAll.classList.toggle('active', state.showAllAlbums);
+    for (const [fBtn, aBtn] of [
+      [els.pillFiltered, els.pillAll],
+      [els.browsePillFiltered, els.browsePillAll],
+      [els.kioskPillFiltered, els.kioskPillAll],
+    ]) {
+      fBtn.textContent = label;
+      fBtn.classList.toggle('active', !state.showAllAlbums);
+      aBtn.classList.toggle('active', state.showAllAlbums);
+    }
   }
 }
 
@@ -471,7 +554,273 @@ function renderAlbums() {
   els.albumsGrid.appendChild(fragment);
 }
 
-/* Immich Kiosk Tab UI */
+/* ==========================================
+   TAB 2: BROWSE & MODIFY ALBUM PHOTOS
+   ========================================== */
+function renderBrowseAlbumList() {
+  els.browseAlbumsGrid.innerHTML = '';
+  const activeKioskSet = new Set(state.kiosk.savedAlbumIds);
+  const fragment = document.createDocumentFragment();
+
+  for (const album of state.albums) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'album-card';
+
+    const thumbWrap = createAlbumThumbElement(album);
+    if (activeKioskSet.has(album.id)) {
+      const kBadge = document.createElement('span');
+      kBadge.className = 'album-badge-kiosk';
+      kBadge.textContent = '● Sur le cadre';
+      thumbWrap.appendChild(kBadge);
+    }
+
+    const info = document.createElement('div');
+    info.className = 'album-info';
+
+    const name = document.createElement('div');
+    name.className = 'album-name';
+    name.textContent = album.albumName;
+
+    const meta = document.createElement('div');
+    meta.className = 'album-meta';
+    meta.textContent = formatPhotoCount(album.assetCount);
+
+    info.append(name, meta);
+    btn.append(thumbWrap, info);
+
+    btn.addEventListener('click', () => openAlbumDetail(album.id));
+    fragment.appendChild(btn);
+  }
+
+  els.browseAlbumsGrid.appendChild(fragment);
+}
+
+async function openAlbumDetail(albumId) {
+  els.browseListView.classList.add('hidden');
+  els.browseDetailView.classList.remove('hidden');
+  els.detailLoading.classList.remove('hidden');
+  els.detailPhotosGrid.classList.add('hidden');
+  els.detailEmpty.classList.add('hidden');
+  els.renameAlbumForm.classList.add('hidden');
+
+  state.browse.selectMode = false;
+  state.browse.selectedAssetIds.clear();
+  els.detailSelectBtn.textContent = 'Sélectionner';
+  updateBulkBar();
+
+  const cached = state.albumIndex.get(albumId);
+  if (cached) {
+    els.detailAlbumName.textContent = cached.albumName;
+    els.detailAlbumMeta.textContent = formatPhotoCount(cached.assetCount);
+  }
+
+  try {
+    const data = await apiJson(`/api/albums/${encodeURIComponent(albumId)}`);
+    state.browse.album = data.album;
+    state.albumIndex.set(data.album.id, data.album);
+    renderAlbumDetail();
+  } catch (err) {
+    if (err.message !== 'PIN_REQUIRED') {
+      showAlert(err.message || 'Impossible de charger les photos de cet album.');
+    }
+  } finally {
+    els.detailLoading.classList.add('hidden');
+  }
+}
+
+function renderAlbumDetail() {
+  const album = state.browse.album;
+  if (!album) return;
+
+  const assets = album.assets || [];
+  els.detailAlbumName.textContent = album.albumName;
+  els.detailAlbumMeta.textContent = formatPhotoCount(assets.length);
+  els.detailSelectBtn.classList.toggle('hidden', assets.length === 0);
+  els.detailSelectBtn.textContent = state.browse.selectMode ? 'Terminer' : 'Sélectionner';
+
+  els.detailPhotosGrid.innerHTML = '';
+
+  if (assets.length === 0) {
+    els.detailPhotosGrid.classList.add('hidden');
+    els.detailEmpty.classList.remove('hidden');
+    updateBulkBar();
+    return;
+  }
+
+  els.detailEmpty.classList.add('hidden');
+  els.detailPhotosGrid.classList.remove('hidden');
+
+  const fragment = document.createDocumentFragment();
+  assets.forEach((asset, index) => {
+    const isCover = asset.id === album.albumThumbnailAssetId;
+    const isSelected = state.browse.selectedAssetIds.has(asset.id);
+
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = `gallery-item${isSelected ? ' is-selected' : ''}`;
+    tile.setAttribute('aria-label', asset.originalFileName || 'Photo');
+
+    const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.alt = asset.originalFileName || '';
+    img.src = `/api/thumbnail/${encodeURIComponent(asset.id)}?size=thumbnail`;
+    tile.appendChild(img);
+
+    if (isCover) {
+      const badge = document.createElement('span');
+      badge.className = 'gallery-cover-badge';
+      badge.textContent = '★ Couverture';
+      tile.appendChild(badge);
+    }
+
+    if (state.browse.selectMode) {
+      const dot = document.createElement('span');
+      dot.className = 'gallery-select-dot';
+      dot.textContent = isSelected ? '✓' : '';
+      tile.appendChild(dot);
+    }
+
+    tile.addEventListener('click', () => {
+      if (state.browse.selectMode) {
+        if (state.browse.selectedAssetIds.has(asset.id)) {
+          state.browse.selectedAssetIds.delete(asset.id);
+        } else {
+          state.browse.selectedAssetIds.add(asset.id);
+        }
+        renderAlbumDetail();
+        updateBulkBar();
+      } else {
+        openLightbox(index);
+      }
+    });
+
+    fragment.appendChild(tile);
+  });
+
+  els.detailPhotosGrid.appendChild(fragment);
+  updateBulkBar();
+}
+
+function updateBulkBar() {
+  const count = state.browse.selectedAssetIds.size;
+  const show = state.activeTab === 'albums' && state.browse.selectMode && count > 0;
+  els.bulkStickyBar.classList.toggle('hidden', !show);
+  if (show) {
+    els.bulkCount.textContent =
+      count === 1 ? '1 photo sélectionnée' : `${count} photos sélectionnées`;
+  }
+}
+
+/* Lightbox */
+function openLightbox(index) {
+  const assets = state.browse.album?.assets || [];
+  if (index < 0 || index >= assets.length) return;
+  state.browse.lightboxIndex = index;
+  renderLightbox();
+  els.lightboxModal.classList.remove('hidden');
+}
+
+function closeLightbox() {
+  state.browse.lightboxIndex = -1;
+  els.lightboxModal.classList.add('hidden');
+}
+
+function renderLightbox() {
+  const album = state.browse.album;
+  const assets = album?.assets || [];
+  const idx = state.browse.lightboxIndex;
+  const asset = assets[idx];
+  if (!asset) return;
+
+  els.lightboxFilename.textContent = asset.originalFileName || 'Photo';
+  els.lightboxCounter.textContent = `${idx + 1} / ${assets.length}`;
+  els.lightboxImg.src = `/api/thumbnail/${encodeURIComponent(asset.id)}?size=preview`;
+  els.lightboxPrevBtn.classList.toggle('hidden', assets.length <= 1);
+  els.lightboxNextBtn.classList.toggle('hidden', assets.length <= 1);
+
+  const isCover = asset.id === album.albumThumbnailAssetId;
+  els.lightboxCoverBtn.textContent = isCover ? '★ Couverture actuelle' : '★ Couverture';
+  els.lightboxCoverBtn.disabled = isCover;
+}
+
+async function removeAssetsFromCurrentAlbum(assetIds) {
+  const album = state.browse.album;
+  if (!album || assetIds.length === 0) return;
+
+  const label =
+    assetIds.length === 1
+      ? 'Retirer cette photo de l’album ? (Elle restera en sécurité dans votre bibliothèque Immich.)'
+      : `Retirer ces ${assetIds.length} photos de l’album ? (Elles resteront en sécurité dans votre bibliothèque Immich.)`;
+  if (!confirm(label)) return;
+
+  try {
+    await apiJson(`/api/albums/${encodeURIComponent(album.id)}/assets`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assetIds }),
+    });
+    closeLightbox();
+    await Promise.all([loadAlbums(), openAlbumDetail(album.id)]);
+    showToast(assetIds.length === 1 ? 'Photo retirée de l’album' : `${assetIds.length} photos retirées`);
+  } catch (err) {
+    if (err.message !== 'PIN_REQUIRED') {
+      showAlert(err.message || 'Impossible de retirer les photos.');
+    }
+  }
+}
+
+async function openMoveModal(assetIds) {
+  const currentAlbum = state.browse.album;
+  if (!currentAlbum || assetIds.length === 0) return;
+
+  state.browse.moveAssetIds = [...assetIds];
+  state.browse.moveTargetAlbumId = null;
+  els.confirmMoveBtn.disabled = true;
+  els.moveRemoveSourceCheck.checked = true;
+  els.moveModalDesc.textContent =
+    assetIds.length === 1
+      ? 'Choisissez l’album de destination pour cette photo :'
+      : `Choisissez l’album de destination pour ces ${assetIds.length} photos :`;
+
+  // Load full album list when unlocked so user can move to any album
+  let targetAlbums = state.albums;
+  if (!state.config?.lockAlbumFilter) {
+    try {
+      const all = await apiJson('/api/albums?all=true');
+      targetAlbums = all.albums || state.albums;
+    } catch {
+      // keep current list
+    }
+  }
+
+  const options = targetAlbums.filter((a) => a.id !== currentAlbum.id);
+  els.moveAlbumList.innerHTML = '';
+
+  if (options.length === 0) {
+    els.moveAlbumList.innerHTML = '<p class="setting-help">Créez d’abord un autre album pour pouvoir y déplacer des photos.</p>';
+  } else {
+    for (const album of options) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'move-album-option';
+      btn.innerHTML = `<span>${escapeHtml(album.albumName)}</span><small style="color:var(--text-muted)">${formatPhotoCount(album.assetCount)}</small>`;
+      btn.addEventListener('click', () => {
+        state.browse.moveTargetAlbumId = album.id;
+        for (const el of els.moveAlbumList.children) el.classList.remove('selected');
+        btn.classList.add('selected');
+        els.confirmMoveBtn.disabled = false;
+      });
+      els.moveAlbumList.appendChild(btn);
+    }
+  }
+
+  els.moveModal.classList.remove('hidden');
+}
+
+/* ==========================================
+   TAB 3: IMMICH KIOSK UI
+   ========================================== */
 function formatKioskIdLabel(id) {
   const lower = String(id).toLowerCase();
   if (lower === 'all') return 'Tous les albums';
@@ -491,7 +840,6 @@ function hasUnsavedKioskChanges() {
 function renderKioskUI() {
   const { configured, savedAlbumIds, draftAlbumIds, draftOrder, watchConfig, kioskUrl, isSaving } = state.kiosk;
 
-  // Tab badge count
   if (configured && savedAlbumIds.length > 0) {
     els.kioskTabBadge.textContent = String(savedAlbumIds.length);
     els.kioskTabBadge.classList.remove('hidden');
@@ -499,7 +847,6 @@ function renderKioskUI() {
     els.kioskTabBadge.classList.add('hidden');
   }
 
-  // Open Kiosk external link
   if (kioskUrl) {
     els.kioskOpenLink.href = kioskUrl;
     els.kioskOpenLink.classList.remove('hidden');
@@ -507,7 +854,6 @@ function renderKioskUI() {
     els.kioskOpenLink.classList.add('hidden');
   }
 
-  // Status banner chips
   els.kioskActiveChips.innerHTML = '';
   if (!configured) {
     const chip = document.createElement('span');
@@ -528,7 +874,6 @@ function renderKioskUI() {
     }
   }
 
-  // Watch config hint
   if (configured && state.kiosk.mode === 'file' && !watchConfig) {
     els.kioskWatchNote.textContent =
       'Conseil : activez « watch_config: true » sous « kiosk: » dans le fichier config.yaml d’Immich Kiosk pour que le cadre se mette à jour automatiquement sans redémarrer.';
@@ -544,14 +889,12 @@ function renderKioskUI() {
   els.kioskUnconfigured.classList.toggle('hidden', configured);
   els.kioskPickerSection.classList.toggle('hidden', !configured);
 
-  // Order pills
   for (const pill of els.orderPills) {
     pill.classList.toggle('active', pill.dataset.order === draftOrder);
   }
 
   els.kioskClearBtn.classList.toggle('hidden', !configured || draftAlbumIds.length === 0);
 
-  // Render Kiosk album selection grid
   els.kioskAlbumsGrid.innerHTML = '';
   if (configured) {
     const draftSet = new Set(draftAlbumIds);
@@ -597,11 +940,8 @@ function renderKioskUI() {
       btn.addEventListener('click', () => {
         if (state.kiosk.isSaving) return;
         const idx = state.kiosk.draftAlbumIds.indexOf(album.id);
-        if (idx === -1) {
-          state.kiosk.draftAlbumIds.push(album.id);
-        } else {
-          state.kiosk.draftAlbumIds.splice(idx, 1);
-        }
+        if (idx === -1) state.kiosk.draftAlbumIds.push(album.id);
+        else state.kiosk.draftAlbumIds.splice(idx, 1);
         renderKioskUI();
       });
 
@@ -611,7 +951,6 @@ function renderKioskUI() {
     els.kioskAlbumsGrid.appendChild(fragment);
   }
 
-  // Sticky Kiosk save bar
   const dirty = hasUnsavedKioskChanges();
   const showKioskSticky = state.activeTab === 'kiosk' && configured && dirty;
   els.kioskStickyBar.classList.toggle('hidden', !showKioskSticky);
@@ -651,6 +990,7 @@ async function saveKioskSelection(albumIds, albumOrder) {
     state.kiosk.watchConfig = Boolean(updated.watchConfig);
     showToast('Cadre photo Immich Kiosk mis à jour !');
     renderAlbums();
+    renderBrowseAlbumList();
   } catch (err) {
     if (err.message !== 'PIN_REQUIRED') {
       showAlert(err.message || 'Impossible de mettre à jour Immich Kiosk.');
@@ -907,10 +1247,7 @@ async function uploadSelectedPhotos() {
         form.append('lastModified', String(item.file.lastModified || Date.now()));
         form.append('photo', item.file, item.file.name);
 
-        const result = await apiJson('/api/upload', {
-          method: 'POST',
-          body: form,
-        });
+        const result = await apiJson('/api/upload', { method: 'POST', body: form });
 
         if (result.status === 'duplicate') {
           item.status = 'duplicate';
@@ -982,8 +1319,11 @@ async function uploadSelectedPhotos() {
   }
 }
 
-/* Event Listeners */
+/* ==========================================
+   EVENT LISTENERS
+   ========================================== */
 els.tabUploadBtn.addEventListener('click', () => setActiveTab('upload'));
+els.tabAlbumsBtn.addEventListener('click', () => setActiveTab('albums'));
 els.tabKioskBtn.addEventListener('click', () => setActiveTab('kiosk'));
 
 els.pinForm.addEventListener('submit', async (e) => {
@@ -1033,11 +1373,8 @@ function closeNewAlbumForm() {
 }
 
 els.toggleNewAlbumBtn.addEventListener('click', () => {
-  if (els.newAlbumForm.classList.contains('hidden')) {
-    openNewAlbumForm();
-  } else {
-    closeNewAlbumForm();
-  }
+  if (els.newAlbumForm.classList.contains('hidden')) openNewAlbumForm();
+  else closeNewAlbumForm();
 });
 els.cancelNewAlbumBtn.addEventListener('click', closeNewAlbumForm);
 els.emptyNewAlbumBtn.addEventListener('click', openNewAlbumForm);
@@ -1066,9 +1403,7 @@ els.newAlbumForm.addEventListener('submit', async (e) => {
         state.config.albumFilterMode === 'prefix'
           ? created.albumName.toLowerCase().startsWith(filter.toLowerCase())
           : created.albumName.toLowerCase().includes(filter.toLowerCase());
-      if (!matches) {
-        state.showAllAlbums = true;
-      }
+      if (!matches) state.showAllAlbums = true;
     }
 
     state.selectedAlbumId = created.id;
@@ -1092,6 +1427,8 @@ function setShowAllAlbums(showAll) {
 
 els.pillFiltered.addEventListener('click', () => setShowAllAlbums(false));
 els.pillAll.addEventListener('click', () => setShowAllAlbums(true));
+els.browsePillFiltered.addEventListener('click', () => setShowAllAlbums(false));
+els.browsePillAll.addEventListener('click', () => setShowAllAlbums(true));
 els.kioskPillFiltered.addEventListener('click', () => setShowAllAlbums(false));
 els.kioskPillAll.addEventListener('click', () => setShowAllAlbums(true));
 els.emptyShowAllBtn.addEventListener('click', () => setShowAllAlbums(true));
@@ -1113,9 +1450,7 @@ els.dropzone.addEventListener('dragover', (e) => {
   e.preventDefault();
   els.dropzone.classList.add('drag-over');
 });
-els.dropzone.addEventListener('dragleave', () => {
-  els.dropzone.classList.remove('drag-over');
-});
+els.dropzone.addEventListener('dragleave', () => els.dropzone.classList.remove('drag-over'));
 els.dropzone.addEventListener('drop', (e) => {
   e.preventDefault();
   els.dropzone.classList.remove('drag-over');
@@ -1136,6 +1471,15 @@ els.doneShowOnKioskBtn.addEventListener('click', async () => {
   els.doneShowOnKioskBtn.classList.add('hidden');
 });
 
+els.doneViewAlbumBtn.addEventListener('click', () => {
+  const id = state.lastUploadedAlbumId || state.selectedAlbumId;
+  els.doneView.classList.add('hidden');
+  els.stepAlbum.classList.remove('hidden');
+  els.stepPhotos.classList.remove('hidden');
+  setActiveTab('albums');
+  if (id) openAlbumDetail(id);
+});
+
 els.doneMoreSameBtn.addEventListener('click', () => {
   els.doneView.classList.add('hidden');
   els.stepAlbum.classList.remove('hidden');
@@ -1148,6 +1492,181 @@ els.doneOtherAlbumBtn.addEventListener('click', () => {
   els.stepAlbum.classList.remove('hidden');
   els.stepPhotos.classList.remove('hidden');
   window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+/* Browse / Album Detail Listeners */
+els.detailBackBtn.addEventListener('click', () => {
+  state.browse.album = null;
+  state.browse.selectMode = false;
+  state.browse.selectedAssetIds.clear();
+  els.browseDetailView.classList.add('hidden');
+  els.browseListView.classList.remove('hidden');
+  updateBulkBar();
+});
+
+els.detailSelectBtn.addEventListener('click', () => {
+  state.browse.selectMode = !state.browse.selectMode;
+  if (!state.browse.selectMode) state.browse.selectedAssetIds.clear();
+  renderAlbumDetail();
+  updateBulkBar();
+});
+
+function jumpToUploadForCurrentAlbum() {
+  if (!state.browse.album) return;
+  state.selectedAlbumId = state.browse.album.id;
+  els.doneView.classList.add('hidden');
+  els.stepAlbum.classList.remove('hidden');
+  els.stepPhotos.classList.remove('hidden');
+  setActiveTab('upload');
+  renderAlbums();
+  updateSelectionUI();
+  els.photoInput.click();
+}
+
+els.detailAddPhotosBtn.addEventListener('click', jumpToUploadForCurrentAlbum);
+els.detailEmptyAddBtn.addEventListener('click', jumpToUploadForCurrentAlbum);
+
+els.detailRenameBtn.addEventListener('click', () => {
+  if (!state.browse.album) return;
+  els.renameAlbumInput.value = state.browse.album.albumName;
+  els.renameAlbumForm.classList.toggle('hidden');
+  if (!els.renameAlbumForm.classList.contains('hidden')) {
+    els.renameAlbumInput.focus();
+    els.renameAlbumInput.select();
+  }
+});
+
+els.renameAlbumCancel.addEventListener('click', () => {
+  els.renameAlbumForm.classList.add('hidden');
+});
+
+els.renameAlbumForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const album = state.browse.album;
+  const newName = els.renameAlbumInput.value.trim();
+  if (!album || !newName) return;
+
+  try {
+    const data = await apiJson(`/api/albums/${encodeURIComponent(album.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ albumName: newName }),
+    });
+    state.browse.album.albumName = data.album.albumName;
+    els.renameAlbumForm.classList.add('hidden');
+    renderAlbumDetail();
+    await loadAlbums();
+    showToast('Album renommé');
+  } catch (err) {
+    if (err.message !== 'PIN_REQUIRED') {
+      showAlert(err.message || 'Impossible de renommer l’album.');
+    }
+  }
+});
+
+els.bulkMoveBtn.addEventListener('click', () => {
+  openMoveModal(Array.from(state.browse.selectedAssetIds));
+});
+
+els.bulkRemoveBtn.addEventListener('click', () => {
+  removeAssetsFromCurrentAlbum(Array.from(state.browse.selectedAssetIds));
+});
+
+/* Lightbox Listeners */
+els.lightboxCloseBtn.addEventListener('click', closeLightbox);
+els.lightboxPrevBtn.addEventListener('click', () => {
+  const len = state.browse.album?.assets?.length || 0;
+  if (len < 2) return;
+  state.browse.lightboxIndex = (state.browse.lightboxIndex - 1 + len) % len;
+  renderLightbox();
+});
+els.lightboxNextBtn.addEventListener('click', () => {
+  const len = state.browse.album?.assets?.length || 0;
+  if (len < 2) return;
+  state.browse.lightboxIndex = (state.browse.lightboxIndex + 1) % len;
+  renderLightbox();
+});
+
+els.lightboxEditBtn.addEventListener('click', () => {
+  const album = state.browse.album;
+  const asset = album?.assets?.[state.browse.lightboxIndex];
+  if (!album || !asset) return;
+  photoEditor.open({ asset, albumId: album.id });
+});
+
+els.lightboxCoverBtn.addEventListener('click', async () => {
+  const album = state.browse.album;
+  const asset = album?.assets?.[state.browse.lightboxIndex];
+  if (!album || !asset) return;
+
+  try {
+    await apiJson(`/api/albums/${encodeURIComponent(album.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ albumThumbnailAssetId: asset.id }),
+    });
+    album.albumThumbnailAssetId = asset.id;
+    renderLightbox();
+    renderAlbumDetail();
+    await loadAlbums();
+    showToast('Photo définie comme couverture !');
+  } catch (err) {
+    if (err.message !== 'PIN_REQUIRED') {
+      showAlert(err.message || 'Impossible de changer la couverture.');
+    }
+  }
+});
+
+els.lightboxMoveBtn.addEventListener('click', () => {
+  const asset = state.browse.album?.assets?.[state.browse.lightboxIndex];
+  if (asset) openMoveModal([asset.id]);
+});
+
+els.lightboxRemoveBtn.addEventListener('click', () => {
+  const asset = state.browse.album?.assets?.[state.browse.lightboxIndex];
+  if (asset) removeAssetsFromCurrentAlbum([asset.id]);
+});
+
+/* Move / Copy Modal Listeners */
+els.closeMoveBtn.addEventListener('click', () => els.moveModal.classList.add('hidden'));
+els.moveModal.addEventListener('click', (e) => {
+  if (e.target === els.moveModal) els.moveModal.classList.add('hidden');
+});
+
+els.confirmMoveBtn.addEventListener('click', async () => {
+  const sourceAlbum = state.browse.album;
+  const targetId = state.browse.moveTargetAlbumId;
+  const assetIds = state.browse.moveAssetIds;
+  const removeFromSource = els.moveRemoveSourceCheck.checked;
+  if (!sourceAlbum || !targetId || assetIds.length === 0) return;
+
+  els.confirmMoveBtn.disabled = true;
+  try {
+    await apiJson(`/api/albums/${encodeURIComponent(targetId)}/assets`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assetIds }),
+    });
+
+    if (removeFromSource) {
+      await apiJson(`/api/albums/${encodeURIComponent(sourceAlbum.id)}/assets`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assetIds }),
+      });
+    }
+
+    els.moveModal.classList.add('hidden');
+    closeLightbox();
+    await Promise.all([loadAlbums(), openAlbumDetail(sourceAlbum.id)]);
+    showToast(removeFromSource ? 'Déplacé avec succès !' : 'Copié dans l’album !');
+  } catch (err) {
+    if (err.message !== 'PIN_REQUIRED') {
+      showAlert(err.message || 'Impossible de déplacer les photos.');
+    }
+  } finally {
+    els.confirmMoveBtn.disabled = false;
+  }
 });
 
 /* Kiosk Controls */
@@ -1175,14 +1694,9 @@ els.settingsBtn.addEventListener('click', () => {
   els.settingsModal.classList.remove('hidden');
 });
 
-els.closeSettingsBtn.addEventListener('click', () => {
-  els.settingsModal.classList.add('hidden');
-});
-
+els.closeSettingsBtn.addEventListener('click', () => els.settingsModal.classList.add('hidden'));
 els.settingsModal.addEventListener('click', (e) => {
-  if (e.target === els.settingsModal) {
-    els.settingsModal.classList.add('hidden');
-  }
+  if (e.target === els.settingsModal) els.settingsModal.classList.add('hidden');
 });
 
 els.saveFilterBtn.addEventListener('click', () => {
@@ -1209,6 +1723,15 @@ els.logoutBtn.addEventListener('click', async () => {
   els.settingsModal.classList.add('hidden');
   clearPhotos();
   showPinGate();
+});
+
+/* Keyboard support for Lightbox */
+window.addEventListener('keydown', (e) => {
+  if (!els.lightboxModal.classList.contains('hidden') && document.getElementById('editor-modal').classList.contains('hidden')) {
+    if (e.key === 'Escape') closeLightbox();
+    else if (e.key === 'ArrowLeft') els.lightboxPrevBtn.click();
+    else if (e.key === 'ArrowRight') els.lightboxNextBtn.click();
+  }
 });
 
 init();

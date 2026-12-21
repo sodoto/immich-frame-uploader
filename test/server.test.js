@@ -138,6 +138,7 @@ test('serves static frontend assets and PWA manifest', async () => {
       ['/', 'text/html'],
       ['/styles.css', 'text/css'],
       ['/app.js', 'javascript'],
+      ['/photo-editor.js', 'javascript'],
       ['/manifest.json', 'application/json'],
       ['/icon.svg', 'image/svg+xml'],
     ]) {
@@ -275,6 +276,75 @@ kiosk:
   } finally {
     await srv.close();
     await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('album photo browsing, rename, cover update, move/remove, and edited photo replacement', async () => {
+  const srv = await startTestServer();
+  try {
+    const salonId = '11111111-1111-4111-8111-111111111111';
+    const cuisineId = '22222222-2222-4222-8222-222222222222';
+
+    // 1. Get album photos
+    const detailRes = await fetch(`${srv.baseUrl}/api/albums/${salonId}`);
+    assert.equal(detailRes.status, 200);
+    const { album } = await detailRes.json();
+    assert.equal(album.assets.length, 3);
+    const secondPhotoId = album.assets[1].id;
+
+    // 2. Rename album & set cover thumbnail
+    const patchRes = await fetch(`${srv.baseUrl}/api/albums/${salonId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ albumName: 'Cadre - Grand Salon', albumThumbnailAssetId: secondPhotoId }),
+    });
+    assert.equal(patchRes.status, 200);
+    const patched = await patchRes.json();
+    assert.equal(patched.album.albumName, 'Cadre - Grand Salon');
+    assert.equal(patched.album.albumThumbnailAssetId, secondPhotoId);
+
+    // 3. Copy photo to another album & remove from source
+    const copyRes = await fetch(`${srv.baseUrl}/api/albums/${cuisineId}/assets`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assetIds: [secondPhotoId] }),
+    });
+    assert.equal(copyRes.status, 200);
+
+    const removeRes = await fetch(`${srv.baseUrl}/api/albums/${salonId}/assets`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assetIds: [secondPhotoId] }),
+    });
+    assert.equal(removeRes.status, 200);
+
+    const afterMove = await (await fetch(`${srv.baseUrl}/api/albums/${salonId}`)).json();
+    assert.equal(afterMove.album.assets.length, 2);
+    assert.ok(!afterMove.album.assets.some((a) => a.id === secondPhotoId));
+
+    // 4. Upload edited photo with replaceAssetId
+    const targetOldId = afterMove.album.assets[0].id;
+    const form = new FormData();
+    form.append('albumId', salonId);
+    form.append('replaceAssetId', targetOldId);
+    form.append('photo', new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xdb, 1, 2, 3])], { type: 'image/jpeg' }), 'edited.jpg');
+
+    const editRes = await fetch(`${srv.baseUrl}/api/upload`, { method: 'POST', body: form });
+    assert.equal(editRes.status, 201);
+    const editJson = await editRes.json();
+    assert.equal(editJson.replaced, true);
+
+    const afterEdit = await (await fetch(`${srv.baseUrl}/api/albums/${salonId}`)).json();
+    assert.equal(afterEdit.album.assets.length, 2);
+    assert.ok(afterEdit.album.assets.some((a) => a.id === editJson.assetId));
+    assert.ok(!afterEdit.album.assets.some((a) => a.id === targetOldId));
+
+    // 5. High-res preview thumbnail endpoint works
+    const previewRes = await fetch(`${srv.baseUrl}/api/thumbnail/${editJson.assetId}?size=preview`);
+    assert.equal(previewRes.status, 200);
+    assert.match(previewRes.headers.get('content-type') || '', /image\//);
+  } finally {
+    await srv.close();
   }
 });
 

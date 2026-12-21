@@ -22,7 +22,9 @@ A warm, mobile-first web app designed to make adding photos to an Immich-powered
 3. Give it a name like `Photo Frame Uploader` and enable these permissions:
    - `album.read`
    - `album.create`
+   - `album.update` *(rename albums & change cover photo)*
    - `albumAsset.create`
+   - `albumAsset.delete` *(remove/move photos or replace edited photos in an album)*
    - `asset.upload`
    - `asset.view`
 4. Copy the generated key.

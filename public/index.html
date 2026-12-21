@@ -20,7 +20,7 @@
         <img src="/icon.svg" alt="" class="brand-icon" width="38" height="38" />
         <div class="brand-text">
           <h1 id="app-title">Notre Cadre Photo</h1>
-          <p class="brand-subtitle" id="app-subtitle">Ajoutez des photos et choisissez l'album du cadre</p>
+          <p class="brand-subtitle" id="app-subtitle">Ajoutez, modifiez et choisissez les photos du cadre</p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -41,7 +41,7 @@
       </div>
     </header>
 
-    <!-- PIN Gate (shown only when APP_PIN is configured and not unlocked) -->
+    <!-- PIN Gate -->
     <section id="pin-view" class="pin-view hidden" aria-label="Entrer le code PIN">
       <div class="card pin-card">
         <div class="pin-icon" aria-hidden="true">
@@ -71,23 +71,31 @@
 
     <!-- Main App -->
     <main id="main-view" class="main-content hidden">
-      <!-- Primary 2-Tab Navigation -->
+      <!-- Primary 3-Tab Navigation -->
       <nav class="nav-tabs" role="tablist" aria-label="Navigation principale">
         <button id="tab-upload-btn" type="button" class="nav-tab active" role="tab" aria-selected="true" aria-controls="panel-upload">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="17 8 12 3 7 8"></polyline>
             <line x1="12" y1="3" x2="12" y2="15"></line>
           </svg>
-          Ajouter des photos
+          <span>Ajouter</span>
+        </button>
+        <button id="tab-albums-btn" type="button" class="nav-tab" role="tab" aria-selected="false" aria-controls="panel-albums">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+          <span>Albums</span>
         </button>
         <button id="tab-kiosk-btn" type="button" class="nav-tab" role="tab" aria-selected="false" aria-controls="panel-kiosk">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
             <line x1="8" y1="21" x2="16" y2="21"></line>
             <line x1="12" y1="17" x2="12" y2="21"></line>
           </svg>
-          Sur le cadre
+          <span>Sur le cadre</span>
           <span id="kiosk-tab-badge" class="tab-badge hidden">0</span>
         </button>
       </nav>
@@ -100,7 +108,6 @@
 
       <!-- TAB 1: UPLOAD PHOTOS -->
       <div id="panel-upload" role="tabpanel" aria-labelledby="tab-upload-btn">
-        <!-- STEP 1: Album Selection -->
         <section class="step-section" id="step-album">
           <div class="step-header">
             <div class="step-title-group">
@@ -119,7 +126,6 @@
             </button>
           </div>
 
-          <!-- Inline New Album Form -->
           <form id="new-album-form" class="card new-album-card hidden">
             <div class="new-album-header">
               <h3>Créer un nouvel album</h3>
@@ -140,7 +146,6 @@
             <p id="new-album-error" class="error-text hidden" role="alert"></p>
           </form>
 
-          <!-- Filter & Search Controls -->
           <div id="album-toolbar" class="album-toolbar hidden">
             <div id="filter-pills" class="filter-pills hidden" role="group" aria-label="Filtre d'albums">
               <button id="pill-filtered" type="button" class="filter-pill active"></button>
@@ -155,7 +160,6 @@
             </div>
           </div>
 
-          <!-- Album Grid -->
           <div id="albums-loading" class="albums-grid" aria-busy="true">
             <div class="album-skeleton"></div>
             <div class="album-skeleton"></div>
@@ -174,7 +178,6 @@
           </div>
         </section>
 
-        <!-- STEP 2: Add Photos -->
         <section class="step-section" id="step-photos">
           <div class="step-header">
             <div class="step-title-group">
@@ -187,10 +190,8 @@
             <button id="clear-photos-btn" type="button" class="btn-link hidden">Tout effacer</button>
           </div>
 
-          <!-- Hidden file input -->
           <input id="photo-input" type="file" multiple accept="image/*,.heic,.heif" class="sr-only" />
 
-          <!-- Dropzone / Tap-to-pick Area -->
           <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Appuyez pour choisir des photos">
             <div class="dropzone-icon" aria-hidden="true">
               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -203,7 +204,6 @@
             <p class="dropzone-sub" id="dropzone-sub">Sélectionnez une ou plusieurs photos sur votre téléphone, ou glissez-déposez ici</p>
           </div>
 
-          <!-- Upload Progress Bar (visible during upload) -->
           <div id="upload-progress-card" class="card progress-card hidden">
             <div class="progress-top">
               <span id="progress-label">Envoi des photos...</span>
@@ -214,13 +214,11 @@
             </div>
           </div>
 
-          <!-- Selected Photos Preview Grid -->
           <div id="preview-section" class="preview-section hidden">
             <div id="preview-grid" class="preview-grid"></div>
           </div>
         </section>
 
-        <!-- Completion Celebration Card -->
         <section id="done-view" class="card done-card hidden" aria-live="polite">
           <div class="done-icon" aria-hidden="true">
             <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -232,15 +230,88 @@
           <p id="done-extra" class="done-extra hidden"></p>
           <div class="done-actions">
             <button id="done-show-on-kiosk-btn" type="button" class="btn btn-success btn-lg hidden">Afficher cet album sur le cadre</button>
+            <button id="done-view-album-btn" type="button" class="btn btn-secondary btn-lg">Voir l'album</button>
             <button id="done-more-same-btn" type="button" class="btn btn-primary btn-lg">Ajouter d'autres photos ici</button>
             <button id="done-other-album-btn" type="button" class="btn btn-secondary btn-lg">Choisir un autre album</button>
           </div>
         </section>
       </div>
 
-      <!-- TAB 2: IMMICH KIOSK ACTIVE ALBUM SELECTOR -->
+      <!-- TAB 2: BROWSE & MODIFY PHOTOS IN ALBUMS -->
+      <div id="panel-albums" class="hidden" role="tabpanel" aria-labelledby="tab-albums-btn">
+        <!-- Album Picker View -->
+        <section id="browse-list-view" class="step-section">
+          <div class="step-header">
+            <div>
+              <h2>Parcourir vos albums</h2>
+              <p class="step-hint">Ouvrez un album pour voir, recadrer, retoucher ou organiser ses photos</p>
+            </div>
+          </div>
+
+          <div id="browse-filter-pills" class="filter-pills hidden" style="margin-bottom: 14px;" role="group" aria-label="Filtre d'albums">
+            <button id="browse-pill-filtered" type="button" class="filter-pill active"></button>
+            <button id="browse-pill-all" type="button" class="filter-pill">Tous les albums</button>
+          </div>
+
+          <div id="browse-albums-grid" class="albums-grid"></div>
+        </section>
+
+        <!-- Album Detail View (photos inside the chosen album) -->
+        <section id="browse-detail-view" class="step-section hidden">
+          <div class="detail-topbar">
+            <button id="detail-back-btn" type="button" class="btn btn-secondary btn-sm">← Tous les albums</button>
+            <div class="detail-top-actions">
+              <button id="detail-select-btn" type="button" class="btn btn-secondary btn-sm">Sélectionner</button>
+              <button id="detail-add-photos-btn" type="button" class="btn btn-primary btn-sm">+ Ajouter</button>
+            </div>
+          </div>
+
+          <div class="card detail-header-card">
+            <div class="detail-title-row">
+              <div>
+                <h2 id="detail-album-name" class="detail-album-title">Album</h2>
+                <p id="detail-album-meta" class="detail-album-meta">0 photo</p>
+              </div>
+              <button id="detail-rename-btn" type="button" class="icon-btn" title="Renommer l'album" aria-label="Renommer l'album">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9"></path>
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                </svg>
+              </button>
+            </div>
+
+            <form id="rename-album-form" class="rename-form hidden">
+              <div class="field-row">
+                <input id="rename-album-input" type="text" maxlength="120" required />
+                <button id="rename-album-save" type="submit" class="btn btn-primary btn-sm">Enregistrer</button>
+                <button id="rename-album-cancel" type="button" class="btn btn-secondary btn-sm">Annuler</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Loading Skeletons -->
+          <div id="detail-loading" class="gallery-grid hidden">
+            <div class="photo-skeleton"></div>
+            <div class="photo-skeleton"></div>
+            <div class="photo-skeleton"></div>
+            <div class="photo-skeleton"></div>
+            <div class="photo-skeleton"></div>
+            <div class="photo-skeleton"></div>
+          </div>
+
+          <!-- Album Photos Grid -->
+          <div id="detail-photos-grid" class="gallery-grid"></div>
+
+          <!-- Empty Album State -->
+          <div id="detail-empty" class="card empty-state hidden">
+            <p>Cet album ne contient aucune photo pour le moment.</p>
+            <button id="detail-empty-add-btn" type="button" class="btn btn-primary">+ Ajouter des photos</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 3: IMMICH KIOSK ACTIVE ALBUM SELECTOR -->
       <div id="panel-kiosk" class="hidden" role="tabpanel" aria-labelledby="tab-kiosk-btn">
-        <!-- Current Active Status Banner -->
         <section id="kiosk-status-card" class="card kiosk-status-card">
           <div class="kiosk-status-top">
             <div class="kiosk-live-label">
@@ -255,13 +326,11 @@
           <p id="kiosk-watch-note" class="kiosk-note hidden"></p>
         </section>
 
-        <!-- Unconfigured Helper (shown only if KIOSK_CONFIG_PATH is not set in production) -->
         <section id="kiosk-unconfigured" class="card empty-state hidden">
           <h3>Immich Kiosk n'est pas encore relié</h3>
           <p>Montez le fichier <code>config.yaml</code> d'Immich Kiosk dans Docker et définissez <code>KIOSK_CONFIG_PATH=/kiosk/config.yaml</code> dans votre fichier <code>.env</code> pour changer l'album affiché en un clic.</p>
         </section>
 
-        <!-- Kiosk Album Selector -->
         <section id="kiosk-picker-section" class="step-section">
           <div class="step-header">
             <div>
@@ -271,7 +340,6 @@
             <button id="kiosk-clear-btn" type="button" class="btn-link hidden">Tout désélectionner</button>
           </div>
 
-          <!-- Display Order Selector -->
           <div class="kiosk-controls-row">
             <div class="order-group">
               <span class="order-label">Ordre :</span>
@@ -305,6 +373,20 @@
       </div>
     </div>
 
+    <!-- Sticky Bottom Bar (Bulk Album Photos Actions) -->
+    <div id="bulk-sticky-bar" class="sticky-bar hidden">
+      <div class="sticky-bar-inner">
+        <div class="sticky-meta">
+          <strong id="bulk-count">0 photo sélectionnée</strong>
+          <span class="sticky-target">L'originale reste dans Immich</span>
+        </div>
+        <div class="bulk-actions">
+          <button id="bulk-move-btn" type="button" class="btn btn-secondary">Déplacer / Copier</button>
+          <button id="bulk-remove-btn" type="button" class="btn btn-danger">Retirer</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Sticky Bottom Bar (Kiosk Save) -->
     <div id="kiosk-sticky-bar" class="sticky-bar hidden">
       <div class="sticky-bar-inner">
@@ -315,6 +397,145 @@
         <button id="kiosk-save-btn" type="button" class="btn btn-success btn-lg sticky-cta">
           Appliquer sur le cadre
         </button>
+      </div>
+    </div>
+
+    <!-- Photo Lightbox Modal -->
+    <div id="lightbox-modal" class="lightbox-backdrop hidden" role="dialog" aria-modal="true" aria-label="Aperçu de la photo">
+      <div class="lightbox-topbar">
+        <div class="lightbox-info">
+          <span id="lightbox-filename" class="lightbox-filename"></span>
+          <span id="lightbox-counter" class="lightbox-counter"></span>
+        </div>
+        <button id="lightbox-close-btn" type="button" class="lightbox-icon-btn" aria-label="Fermer">×</button>
+      </div>
+
+      <div class="lightbox-stage">
+        <button id="lightbox-prev-btn" type="button" class="lightbox-nav prev" aria-label="Photo précédente">‹</button>
+        <img id="lightbox-img" class="lightbox-img" alt="" />
+        <button id="lightbox-next-btn" type="button" class="lightbox-nav next" aria-label="Photo suivante">›</button>
+      </div>
+
+      <div class="lightbox-actions">
+        <button id="lightbox-edit-btn" type="button" class="btn btn-primary">
+          ✎ Modifier
+        </button>
+        <button id="lightbox-cover-btn" type="button" class="btn btn-dark">
+          ★ Couverture
+        </button>
+        <button id="lightbox-move-btn" type="button" class="btn btn-dark">
+          ⇄ Déplacer / Copier
+        </button>
+        <button id="lightbox-remove-btn" type="button" class="btn btn-danger-soft">
+          Retirer de l'album
+        </button>
+      </div>
+    </div>
+
+    <!-- Interactive Canvas Photo Editor Modal -->
+    <div id="editor-modal" class="editor-backdrop hidden" role="dialog" aria-modal="true" aria-label="Modifier la photo">
+      <div class="editor-shell">
+        <div class="editor-header">
+          <button id="editor-close-btn" type="button" class="btn btn-dark btn-sm">Annuler</button>
+          <span class="editor-title">Modifier la photo</span>
+          <div class="editor-header-right">
+            <button id="editor-reset-btn" type="button" class="btn btn-dark btn-sm">Réinitialiser</button>
+            <button id="editor-save-btn" type="button" class="btn btn-primary btn-sm">Enregistrer</button>
+          </div>
+        </div>
+
+        <div id="editor-stage" class="editor-stage">
+          <div id="editor-loading" class="editor-loading">Chargement de la photo...</div>
+          <div id="editor-canvas-wrap" class="editor-canvas-wrap hidden">
+            <canvas id="editor-canvas"></canvas>
+            <div id="editor-crop-box" class="crop-box">
+              <div class="crop-grid"></div>
+              <span class="crop-handle nw" data-handle="nw"></span>
+              <span class="crop-handle ne" data-handle="ne"></span>
+              <span class="crop-handle sw" data-handle="sw"></span>
+              <span class="crop-handle se" data-handle="se"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="editor-panel">
+          <div class="editor-mode-bar">
+            <button type="button" class="editor-mode-btn active" data-mode="crop">Recadrer &amp; Pivoter</button>
+            <button type="button" class="editor-mode-btn" data-mode="adjust">Lumière &amp; Couleurs</button>
+          </div>
+
+          <!-- Crop & Rotate Controls -->
+          <div id="editor-crop-controls" class="editor-controls">
+            <div class="editor-row">
+              <button id="editor-rotate-left" type="button" class="btn btn-dark btn-sm">↺ -90°</button>
+              <button id="editor-rotate-right" type="button" class="btn btn-dark btn-sm">↻ +90°</button>
+              <button id="editor-flip-h" type="button" class="btn btn-dark btn-sm">⇄ Miroir</button>
+            </div>
+            <div class="editor-row aspect-row">
+              <button type="button" class="chip-dark aspect-btn active" data-aspect="free">Libre</button>
+              <button type="button" class="chip-dark aspect-btn" data-aspect="16:9">16:9 Cadre</button>
+              <button type="button" class="chip-dark aspect-btn" data-aspect="4:3">4:3 Cadre</button>
+              <button type="button" class="chip-dark aspect-btn" data-aspect="3:2">3:2</button>
+              <button type="button" class="chip-dark aspect-btn" data-aspect="1:1">1:1</button>
+              <button type="button" class="chip-dark aspect-btn" data-aspect="9:16">9:16</button>
+            </div>
+          </div>
+
+          <!-- Color & Light Adjustments -->
+          <div id="editor-adjust-controls" class="editor-controls hidden">
+            <div class="editor-row aspect-row">
+              <button type="button" class="chip-dark preset-btn active" data-preset="original">Original</button>
+              <button type="button" class="chip-dark preset-btn" data-preset="bright">Lumineux</button>
+              <button type="button" class="chip-dark preset-btn" data-preset="warm">Chaleureux</button>
+              <button type="button" class="chip-dark preset-btn" data-preset="vivid">Éclatant</button>
+              <button type="button" class="chip-dark preset-btn" data-preset="bw">Noir &amp; Blanc</button>
+            </div>
+            <div class="sliders-grid">
+              <label class="slider-item">
+                <span>Luminosité <strong id="val-brightness">100%</strong></span>
+                <input id="slider-brightness" type="range" min="50" max="150" value="100" />
+              </label>
+              <label class="slider-item">
+                <span>Contraste <strong id="val-contrast">100%</strong></span>
+                <input id="slider-contrast" type="range" min="50" max="150" value="100" />
+              </label>
+              <label class="slider-item">
+                <span>Couleurs <strong id="val-saturation">100%</strong></span>
+                <input id="slider-saturation" type="range" min="0" max="180" value="100" />
+              </label>
+              <label class="slider-item">
+                <span>Chaleur <strong id="val-warmth">0</strong></span>
+                <input id="slider-warmth" type="range" min="-40" max="40" value="0" />
+              </label>
+            </div>
+          </div>
+
+          <label class="editor-replace-row">
+            <input id="editor-replace-check" type="checkbox" checked />
+            <span>Remplacer dans cet album <em>(l'originale reste en sécurité dans Immich)</em></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Move / Copy Photos Modal -->
+    <div id="move-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="move-modal-title">
+      <div class="card modal-card">
+        <div class="modal-header">
+          <h3 id="move-modal-title">Déplacer ou copier vers un album</h3>
+          <button id="close-move-btn" type="button" class="icon-btn-sm" aria-label="Fermer">×</button>
+        </div>
+        <div class="modal-body">
+          <p id="move-modal-desc" class="setting-help" style="margin-bottom: 12px;"></p>
+          <div id="move-album-list" class="move-album-list"></div>
+          <label class="move-remove-check">
+            <input id="move-remove-source-check" type="checkbox" checked />
+            <span>Retirer de l'album actuel (déplacer au lieu de copier)</span>
+          </label>
+          <div class="modal-row-actions" style="margin-top: 14px;">
+            <button id="confirm-move-btn" type="button" class="btn btn-primary btn-full" disabled>Confirmer</button>
+          </div>
+        </div>
       </div>
     </div>
 

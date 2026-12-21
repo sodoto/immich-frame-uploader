@@ -216,6 +216,99 @@ export function createApp(customConfig = loadConfig()) {
     }
   });
 
+  // Get a single album with all its photos
+  app.get('/api/albums/:albumId', requireAuth, async (req, res, next) => {
+    try {
+      const { albumId } = req.params;
+      if (!UUID_REGEX.test(albumId)) {
+        return res.status(400).json({ error: 'Identifiant d’album invalide.' });
+      }
+      const album = await immich.getAlbum(albumId);
+      res.json({ album });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Rename album or set its cover thumbnail
+  app.patch('/api/albums/:albumId', requireAuth, async (req, res, next) => {
+    try {
+      const { albumId } = req.params;
+      if (!UUID_REGEX.test(albumId)) {
+        return res.status(400).json({ error: 'Identifiant d’album invalide.' });
+      }
+
+      const updates = {};
+      if (req.body?.albumName !== undefined) {
+        const cleanName = String(req.body.albumName).trim();
+        if (!cleanName) {
+          return res.status(400).json({ error: 'Veuillez entrer un nom d’album.' });
+        }
+        if (cleanName.length > 120) {
+          return res.status(400).json({ error: 'Le nom de l’album est trop long (120 caractères max).' });
+        }
+        updates.albumName = cleanName;
+      }
+
+      if (req.body?.albumThumbnailAssetId !== undefined) {
+        const thumbId = String(req.body.albumThumbnailAssetId).trim();
+        if (!UUID_REGEX.test(thumbId)) {
+          return res.status(400).json({ error: 'Identifiant de photo de couverture invalide.' });
+        }
+        updates.albumThumbnailAssetId = thumbId;
+      }
+
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({ error: 'Aucune modification fournie.' });
+      }
+
+      const album = await immich.updateAlbum(albumId, updates);
+      res.json({ album });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Add existing Immich assets to an album (for copy/move between albums)
+  app.put('/api/albums/:albumId/assets', requireAuth, async (req, res, next) => {
+    try {
+      const { albumId } = req.params;
+      if (!UUID_REGEX.test(albumId)) {
+        return res.status(400).json({ error: 'Identifiant d’album invalide.' });
+      }
+      const assetIds = Array.isArray(req.body?.assetIds) ? req.body.assetIds : [];
+      const validIds = assetIds.filter((id) => UUID_REGEX.test(String(id)));
+      if (validIds.length === 0) {
+        return res.status(400).json({ error: 'Aucune photo sélectionnée.' });
+      }
+
+      await immich.addAssetsToAlbum(albumId, validIds);
+      res.json({ ok: true, count: validIds.length });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Remove assets from an album (originals remain safely in Immich library)
+  app.delete('/api/albums/:albumId/assets', requireAuth, async (req, res, next) => {
+    try {
+      const { albumId } = req.params;
+      if (!UUID_REGEX.test(albumId)) {
+        return res.status(400).json({ error: 'Identifiant d’album invalide.' });
+      }
+      const assetIds = Array.isArray(req.body?.assetIds) ? req.body.assetIds : [];
+      const validIds = assetIds.filter((id) => UUID_REGEX.test(String(id)));
+      if (validIds.length === 0) {
+        return res.status(400).json({ error: 'Aucune photo sélectionnée.' });
+      }
+
+      await immich.removeAssetsFromAlbum(albumId, validIds);
+      res.json({ ok: true, count: validIds.length });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Create a new Immich album
   app.post('/api/albums', requireAuth, async (req, res, next) => {
     try {
@@ -267,11 +360,20 @@ export function createApp(customConfig = loadConfig()) {
 
       await immich.addAssetsToAlbum(albumId, [uploaded.id]);
 
+      // Optional: when saving an edited copy of a photo, remove the old version from this album
+      const replaceAssetId = String(req.body?.replaceAssetId || '').trim();
+      let replaced = false;
+      if (replaceAssetId && UUID_REGEX.test(replaceAssetId) && replaceAssetId !== uploaded.id) {
+        await immich.removeAssetsFromAlbum(albumId, [replaceAssetId]);
+        replaced = true;
+      }
+
       res.status(201).json({
         ok: true,
         assetId: uploaded.id,
         albumId,
         status: uploaded.status, // 'created' or 'duplicate' (still added to album!)
+        replaced,
       });
     } catch (err) {
       next(err);
@@ -303,7 +405,7 @@ export function createApp(customConfig = loadConfig()) {
     }
   });
 
-  // Securely proxy album cover thumbnails without exposing the Immich API key
+  // Securely proxy album/photo thumbnails and high-res previews without exposing the Immich API key
   app.get('/api/thumbnail/:assetId', requireAuth, async (req, res, next) => {
     try {
       const { assetId } = req.params;
@@ -311,7 +413,8 @@ export function createApp(customConfig = loadConfig()) {
         return res.status(400).end();
       }
 
-      const thumb = await immich.fetchThumbnail(assetId);
+      const size = typeof req.query.size === 'string' ? req.query.size : 'thumbnail';
+      const thumb = await immich.fetchThumbnail(assetId, size);
       if (!thumb.ok) {
         return res.status(thumb.status || 404).end();
       }
