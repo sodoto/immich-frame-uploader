@@ -1,4 +1,4 @@
-import { createPhotoEditor } from './photo-editor.js';
+import { createPhotoEditor } from './photo-editor.js?v=2';
 
 const STORAGE_LAST_ALBUM = 'framedrop_last_album_id';
 const STORAGE_CUSTOM_FILTER = 'framedrop_custom_filter';
@@ -1021,7 +1021,14 @@ function updateSelectionUI() {
   const totalCount = state.photos.length;
 
   if (album) {
-    els.selectedAlbumHint.innerHTML = `Envoi vers <strong>${escapeHtml(album.albumName)}</strong>`;
+    els.selectedAlbumHint.innerHTML = `Envoi vers <strong>${escapeHtml(album.albumName)}</strong> · <button type="button" class="btn-link inline-view-album" style="padding:0;font-size:inherit">Voir les photos →</button>`;
+    const viewBtn = els.selectedAlbumHint.querySelector('.inline-view-album');
+    if (viewBtn) {
+      viewBtn.addEventListener('click', () => {
+        setActiveTab('albums');
+        openAlbumDetail(album.id);
+      });
+    }
   } else {
     els.selectedAlbumHint.textContent = 'Choisissez un album ci-dessus ou sélectionnez vos photos dès maintenant';
   }

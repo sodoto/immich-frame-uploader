@@ -427,8 +427,19 @@ export function createApp(customConfig = loadConfig()) {
     }
   });
 
-  // Static frontend assets
-  app.use(express.static(PUBLIC_DIR, { maxAge: '1h', index: 'index.html' }));
+  // Static frontend assets (always revalidate HTML/JS/CSS via ETag so Docker updates apply immediately)
+  app.use(
+    express.static(PUBLIC_DIR, {
+      index: 'index.html',
+      setHeaders: (res, filePath) => {
+        if (/\.(html|js|css|json)$/i.test(filePath)) {
+          res.setHeader('Cache-Control', 'no-cache');
+        } else {
+          res.setHeader('Cache-Control', 'public, max-age=3600');
+        }
+      },
+    })
+  );
 
   // SPA fallback
   app.get('/{*splat}', (_req, res) => {
