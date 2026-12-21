@@ -1,17 +1,31 @@
 {
   "name": "Notre Cadre Photo",
   "short_name": "Cadre Photo",
-  "description": "Ajoutez facilement des photos aux albums Immich de votre cadre photo",
+  "description": "Ajoutez et modifiez facilement les photos de votre cadre Immich",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#FAF6F0",
   "theme_color": "#FAF6F0",
   "icons": [
     {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

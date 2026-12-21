@@ -140,7 +140,11 @@ test('serves static frontend assets and PWA manifest', async () => {
       ['/app.js', 'javascript'],
       ['/photo-editor.js', 'javascript'],
       ['/manifest.json', 'application/json'],
+      ['/sw.js', 'javascript'],
       ['/icon.svg', 'image/svg+xml'],
+      ['/apple-touch-icon.png', 'image/png'],
+      ['/icon-192.png', 'image/png'],
+      ['/icon-512.png', 'image/png'],
     ]) {
       const res = await fetch(`${srv.baseUrl}${assetPath}`);
       assert.equal(res.status, 200, `Expected 200 for ${assetPath}`);

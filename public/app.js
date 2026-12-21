@@ -1741,4 +1741,8 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
 init();
