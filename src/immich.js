@@ -180,7 +180,144 @@ export function createImmichClient(config) {
       }
 
       const data = await res.json();
-      return normalizeAlbum(data);
+      const album = normalizeAlbum(data);
+
+      // Immich v1/v2 returns embedded `assets` directly; Immich v3 removed `assets` from GET /api/albums/{id}.
+      if (Array.isArray(album.assets) && (album.assets.length > 0 || album.assetCount === 0)) {
+        return album;
+      }
+
+      if (album.assetCount === 0) {
+        album.assets = [];
+        return album;
+      }
+
+      let lastAuthError = null;
+
+      // Strategy 1: Public metadata search API (POST /api/search/metadata with albumIds)
+      try {
+        const collected = [];
+        let page = 1;
+        let nextCursor = null;
+        const maxPages = 10;
+
+        while (page <= maxPages) {
+          const body = nextCursor
+            ? { albumIds: [albumId], size: 250, cursor: nextCursor }
+            : { albumIds: [albumId], size: 250, page };
+
+          const searchRes = await apiFetch('/api/search/metadata', {
+            method: 'POST',
+            headers: {
+              Accept: 'application/json',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(body),
+          });
+
+          if (searchRes.status === 401 || searchRes.status === 403) {
+            lastAuthError = await parseErrorBody(searchRes);
+            break;
+          }
+          if (!searchRes.ok) break;
+
+          const searchJson = await searchRes.json();
+          const items = Array.isArray(searchJson?.assets?.items)
+            ? searchJson.assets.items
+            : Array.isArray(searchJson?.items)
+              ? searchJson.items
+              : Array.isArray(searchJson)
+                ? searchJson
+                : [];
+
+          for (const item of items) {
+            collected.push(normalizeAsset(item));
+          }
+
+          if (searchJson?.assets?.nextCursor) {
+            nextCursor = searchJson.assets.nextCursor;
+            page += 1;
+          } else if (searchJson?.assets?.nextPage) {
+            page = Number(searchJson.assets.nextPage);
+            if (!Number.isFinite(page) || page <= 1) break;
+          } else {
+            break;
+          }
+        }
+
+        if (collected.length > 0) {
+          album.assets = collected;
+          return album;
+        }
+      } catch {
+        // Fall through to timeline buckets fallback
+      }
+
+      // Strategy 2: Timeline buckets fallback (GET /api/timeline/buckets + /api/timeline/bucket)
+      try {
+        const bucketsRes = await apiFetch(
+          `/api/timeline/buckets?albumId=${encodeURIComponent(albumId)}`,
+          { headers: { Accept: 'application/json' } }
+        );
+
+        if (bucketsRes.status === 401 || bucketsRes.status === 403) {
+          lastAuthError = lastAuthError || (await parseErrorBody(bucketsRes));
+        } else if (bucketsRes.ok) {
+          const buckets = await bucketsRes.json();
+          const collected = [];
+
+          if (Array.isArray(buckets)) {
+            for (const bucket of buckets) {
+              if (Array.isArray(bucket.assets) && bucket.assets.length > 0) {
+                for (const item of bucket.assets) collected.push(normalizeAsset(item));
+                continue;
+              }
+              const tb = bucket.timeBucket;
+              if (!tb) continue;
+
+              const bRes = await apiFetch(
+                `/api/timeline/bucket?albumId=${encodeURIComponent(albumId)}&timeBucket=${encodeURIComponent(tb)}`,
+                { headers: { Accept: 'application/json' } }
+              );
+              if (!bRes.ok) continue;
+              const bData = await bRes.json();
+
+              if (Array.isArray(bData)) {
+                for (const item of bData) collected.push(normalizeAsset(item));
+              } else if (bData && Array.isArray(bData.id)) {
+                // Immich columnar timeline response format
+                for (let i = 0; i < bData.id.length; i += 1) {
+                  collected.push(
+                    normalizeAsset({
+                      id: bData.id[i],
+                      originalFileName: bData.originalFileName?.[i] || 'photo.jpg',
+                      type: bData.isImage?.[i] === false ? 'VIDEO' : 'IMAGE',
+                      fileCreatedAt: bData.fileCreatedAt?.[i] || bData.localDateTime?.[i] || null,
+                    })
+                  );
+                }
+              }
+            }
+          }
+
+          if (collected.length > 0) {
+            album.assets = collected;
+            return album;
+          }
+        }
+      } catch {
+        // Handled below
+      }
+
+      if (lastAuthError) {
+        throw makeError(
+          `Clé API Immich sans permission de lecture des photos (${lastAuthError}). Ajoutez « asset.read » à votre clé API dans Immich.`,
+          403
+        );
+      }
+
+      album.assets = [];
+      return album;
     },
 
     async createAlbum(albumName, description = '') {

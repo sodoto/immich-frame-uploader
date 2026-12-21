@@ -348,3 +348,102 @@ test('album photo browsing, rename, cover update, move/remove, and edited photo 
   }
 });
 
+test('Immich v3 getAlbum fetches assets via POST /api/search/metadata and falls back to columnar timeline buckets', async () => {
+  const albumId = '77777777-7777-4777-8777-777777777777';
+  const photo1 = '88888888-8888-4888-8888-888888888881';
+  const photo2 = '88888888-8888-4888-8888-888888888882';
+  let searchMode = 'metadata';
+
+  const mockImmich = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = Buffer.concat(chunks).toString('utf8');
+
+    // Immich v3 GET /api/albums/{id} returns metadata only (no assets array)
+    if (req.method === 'GET' && req.url === `/api/albums/${albumId}`) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          id: albumId,
+          albumName: 'Cadre Salon v3',
+          assetCount: 2,
+          albumThumbnailAssetId: photo1,
+        })
+      );
+      return;
+    }
+
+    if (req.method === 'POST' && req.url === '/api/search/metadata') {
+      if (searchMode === 'metadata') {
+        const parsed = JSON.parse(body);
+        assert.deepEqual(parsed.albumIds, [albumId]);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            assets: {
+              items: [
+                { id: photo1, originalFileName: 'p1.jpg', type: 'IMAGE' },
+                { id: photo2, originalFileName: 'p2.jpg', type: 'IMAGE' },
+              ],
+            },
+          })
+        );
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+
+    if (req.method === 'GET' && req.url.startsWith('/api/timeline/buckets')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify([{ timeBucket: '2026-06-01T00:00:00.000Z', count: 2 }]));
+      return;
+    }
+
+    if (req.method === 'GET' && req.url.startsWith('/api/timeline/bucket?')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          id: [photo1, photo2],
+          fileCreatedAt: ['2026-06-01T10:00:00.000Z', '2026-06-02T10:00:00.000Z'],
+          isImage: [true, true],
+        })
+      );
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((r) => mockImmich.listen(0, '127.0.0.1', r));
+  const mockPort = mockImmich.address().port;
+
+  const srv = await startTestServer({
+    DEMO_MODE: 'false',
+    IMMICH_URL: `http://127.0.0.1:${mockPort}`,
+    IMMICH_API_KEY: 'test-key',
+  });
+
+  try {
+    // 1. Metadata search path
+    const res1 = await fetch(`${srv.baseUrl}/api/albums/${albumId}`);
+    assert.equal(res1.status, 200);
+    const json1 = await res1.json();
+    assert.equal(json1.album.assets.length, 2);
+    assert.equal(json1.album.assets[0].id, photo1);
+
+    // 2. Columnar timeline bucket fallback path
+    searchMode = 'timeline';
+    const res2 = await fetch(`${srv.baseUrl}/api/albums/${albumId}`);
+    assert.equal(res2.status, 200);
+    const json2 = await res2.json();
+    assert.equal(json2.album.assets.length, 2);
+    assert.equal(json2.album.assets[1].id, photo2);
+  } finally {
+    await srv.close();
+    await new Promise((r) => mockImmich.close(r));
+  }
+});
+
